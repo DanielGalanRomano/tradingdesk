@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trading Desk – Scoreboard</title>
+<style>:root{--bg:#f6f7f9;--card:#fff;--tx:#14181f;--mut:#6b7280;--bd:#e3e6eb;--ok:#15803d;--bad:#b91c1c;--warn:#b45309}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#171b22;--tx:#e6e9ee;--mut:#8b94a3;--bd:#2a303a;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:16px;max-width:1000px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:13px;margin:0 0 8px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.kp{display:flex;gap:12px;flex-wrap:wrap}.kp div{flex:1;min-width:130px}.kp b{font-size:22px;display:block}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mut);font-weight:500}
+select{background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:6px;font:inherit}.mut{color:var(--mut)}
+.win,.accept{color:var(--ok)}.loss,.reject{color:var(--bad)}.verify_more,.open{color:var(--warn)}</style></head><body>
+<h1>Trading Desk · Scoreboard</h1><p class="mut" id="upd">Cargando…</p>
+<div class="card"><label class="mut">Filtrar por veredicto de Jev: <select id="f" onchange="render()"><option value="">Todos</option><option>accept</option><option>verify_more</option><option>reject</option></select></label></div>
+<div class="card"><h2>Resultado acumulado</h2><div class="kp" id="kp"></div>
+<p class="mut">+1 = tocó el target (+2R) · −1 = tocó el stop (−1R). Con riesgo/beneficio 1:2, el punto de equilibrio es <b>33,3%</b> de aciertos, antes de comisiones, funding y slippage. "Vencida" = no tocó ninguno en 48 h.</p></div>
+<div class="card"><h2>Por veredicto de Jev (¿la puerta sirve?)</h2><div id="byv"></div></div>
+<div class="card"><h2>Por día (según el día en que salió la señal)</h2><div id="byd"></div></div>
+<div class="card"><h2>Últimas señales</h2><div id="last"></div></div>
+<script>
+let D=[];const $=s=>document.querySelector(s),f=(n,d=4)=>Number(n).toLocaleString('en-US',{maximumFractionDigits:d});
+async function load(){try{const d=await(await fetch('data/signals.json?t='+Date.now())).json();D=d.signals||[];$('#upd').textContent=d.updated?'Actualizado '+new Date(d.updated).toLocaleString()+' · se refresca solo':'Todavía no hay señales registradas.'}catch(e){$('#upd').textContent='No pude leer data/signals.json. Abrilo desde GitHub Pages (no con doble clic).'}render()}
+function st(a){const w=a.filter(s=>s.status==='win').length,l=a.filter(s=>s.status==='loss').length,o=a.filter(s=>s.status==='open').length,x=a.filter(s=>s.status==='expired').length,done=a.filter(s=>s.status!=='open'),r=done.reduce((t,s)=>t+(s.r||0),0);return{n:a.length,w,l,o,x,hit:w+l?w/(w+l)*100:null,r,exp:done.length?r/done.length:null}}
+const pct=v=>v==null?'—':v.toFixed(1)+'%',cls=v=>v==null?'':v>=33.3?'win':'loss',rr=v=>v==null?'—':(v>0?'+':'')+v.toFixed(2);
+function row(l,s){return `<tr><td>${l}</td><td>${s.n}</td><td class="win">${s.w}</td><td class="loss">${s.l}</td><td>${s.x}</td><td>${s.o}</td><td class="${cls(s.hit)}">${pct(s.hit)}</td><td class="${s.r>=0?'win':'loss'}">${rr(s.r)}R</td></tr>`}
+const H='<table><tr><th></th><th>Señales</th><th>+1</th><th>−1</th><th>Vencidas</th><th>Abiertas</th><th>% aciertos</th><th>Resultado</th></tr>';
+function render(){const v=$('#f').value,a=v?D.filter(s=>s.verdict===v):D,s=st(a);
+ $('#kp').innerHTML=`<div><b class="${cls(s.hit)}">${pct(s.hit)}</b>% de aciertos</div><div><b class="${s.r>=0?'win':'loss'}">${rr(s.r)}R</b>resultado total</div><div><b>${rr(s.exp)}R</b>por señal cerrada</div><div><b>${s.w+s.l}</b>resueltas (${s.o} abiertas)</div>`;
+ $('#byv').innerHTML=H+['accept','verify_more','reject'].map(k=>row(k,st(D.filter(x=>x.verdict===k)))).join('')+'</table>';
+ const days={};a.forEach(x=>{const d=new Date(x.ts).toLocaleDateString('en-CA');(days[d]=days[d]||[]).push(x)});
+ $('#byd').innerHTML=H+Object.keys(days).sort().reverse().map(d=>row(d,st(days[d]))).join('')+'</table>';
+ $('#last').innerHTML='<table><tr><th>Fecha</th><th>Par</th><th>Dir</th><th>Entrada</th><th>Stop</th><th>Target</th><th>Jev</th><th>Estado</th><th>R</th></tr>'+a.slice().sort((x,y)=>y.ts-x.ts).slice(0,40).map(x=>`<tr><td>${new Date(x.ts).toLocaleString()}</td><td>${x.sym}</td><td>${x.dir}</td><td>${f(x.entry)}</td><td>${f(x.stop)}</td><td>${f(x.target)}</td><td class="${x.verdict}">${x.verdict} (${x.conf})</td><td class="${x.status}">${x.status}</td><td>${x.status==='open'?'—':rr(x.r)}</td></tr>`).join('')+'</table>'}
+load();setInterval(load,60000);
+</script></body></html>
